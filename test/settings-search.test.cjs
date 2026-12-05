@@ -7,7 +7,8 @@ const { chromium } = require('playwright');
 const source = resolve(process.env.JSS_SCRIPT || 'settings-search.js');
 const origin = 'https://jellyfin.example';
 const markup = `<details><summary>Options</summary><label for="textScale">Subtitle scale</label>
-    <input id="textScale" name="TextScale" type="number"><script>window.markupExecuted = true</script></details>`;
+    <input id="textScale" name="TextScale" type="number"><script>window.markupExecuted = true</script></details>
+    <input is="emby-input" type="text" id="apiUser" label="\${LabelUsername}">`;
 const pluginPages = [
     { Name: 'subtitles', DisplayName: 'Open Subtitles' },
     { Name: 'subtitlesjs', DisplayName: 'Open Subtitles' },
@@ -18,7 +19,7 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
-async function fixture(t, { admin = true, pluginError = false, holdFields = false, loadThroughInjector = false } = {}) {
+async function fixture(t, { admin = true, pluginError = false, holdFields = false, loadThroughInjector = false, failPage = false } = {}) {
     const page = await browser.newPage();
     page.setDefaultTimeout(4000);
     t.after(() => page.close());
@@ -27,23 +28,35 @@ async function fixture(t, { admin = true, pluginError = false, holdFields = fals
     t.after(() => assert.deepEqual(errors, []));
     await page.route(`${origin}/web/index.html`, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }));
     await page.goto(`${origin}/web/index.html#/dashboard`);
-    await page.evaluate(({admin, pluginError, holdFields, pluginPages, markup, script}) => {
+    await page.evaluate(({admin, pluginError, holdFields, pluginPages, markup, script, failPage}) => {
         let fieldsReady = Promise.resolve();
         if (holdFields) fieldsReady = new Promise(resolve => { window.releaseFields = resolve; });
         window.pluginRequests = 0;
+        window.scriptRequests = 0;
+        window.currentUser = { Id: 'user', Policy: { IsAdministrator: admin } };
+        // Mirrors jellyfin-apiclient: getJSON parses, ajax with dataType 'text' returns text, get returns a Response.
         window.ApiClient = {
-            getCurrentUserId: () => 'user',
-            getCurrentUser: async () => ({ Id: 'user', Policy: { IsAdministrator: admin } }),
+            serverId: () => 'server',
+            getCurrentUserId: () => window.currentUser.Id,
+            getCurrentUser: async () => window.currentUser,
             getUrl: (path, params) => `/base/${path}${params ? '?' + new URLSearchParams(params) : ''}`,
-            ajax: async ({ type, url, dataType }) => {
-                if (type !== 'GET' || url !== '/base/SettingsSearch/script.js' || dataType !== 'text') throw Error('unexpected script request');
-                return script;
-            },
-            get: async path => {
+            get: async () => new Response('{}'),
+            getJSON: async url => {
                 window.pluginRequests++;
                 if (pluginError) throw Error('unavailable');
-                if (path === '/base/web/ConfigurationPages') return pluginPages;
-                if (path === '/base/web/ConfigurationPage?name=subtitles') {
+                if (url === '/base/web/ConfigurationPages') return pluginPages;
+                if (url === '/base/Plugins') return [{ Name: 'Jellyfin Enhanced', Version: '12.18.0.0' }];
+                throw Error(`unexpected JSON request ${url}`);
+            },
+            ajax: async ({ type, url, dataType }) => {
+                if (type !== 'GET' || dataType !== 'text') throw Error('unexpected request');
+                if (url === '/base/SettingsSearch/script.js') {
+                    window.scriptRequests++;
+                    return script;
+                }
+                window.pluginRequests++;
+                if (url === '/base/web/ConfigurationPage?name=subtitles') {
+                    if (failPage) throw Error('unavailable');
                     await fieldsReady;
                     return markup;
                 }
@@ -64,6 +77,7 @@ async function fixture(t, { admin = true, pluginError = false, holdFields = fals
             document.querySelector('[data-role="page"]')?.remove();
             const section = document.createElement('section');
             section.dataset.role = 'page';
+            section.id = `page-${location.hash}`;
             if (location.hash.includes('Jellyfin%20Enhanced')) {
                 section.id = 'JellyfinEnhancedPage';
                 section.innerHTML = `<button class="jellyfin-tab-button" data-tab="playback">Playback</button><div id="playback" class="jellyfin-tab-content" hidden>${toggle}</div>`;
@@ -74,17 +88,25 @@ async function fixture(t, { admin = true, pluginError = false, holdFields = fals
                 };
             } else if (location.hash.includes('name=subtitles')) {
                 section.innerHTML = markup;
+            } else if (location.hash === '#/dashboard/playback/transcoding') {
+                // Jellyfin's MUI select: the property is on an aria-hidden input, the label on the combobox.
+                section.innerHTML = `<div class="MuiFormControl-root"><label id="hw-label">Hardware acceleration</label>
+                    <div class="MuiInputBase-root"><div role="combobox" tabindex="0" aria-labelledby="hw-label hw-value" id="hw-value">None</div>
+                    <input aria-hidden="true" tabindex="-1" class="MuiSelect-nativeInput" name="HardwareAccelerationType" value="none"></div></div>`;
             } else {
                 section.innerHTML = '<label for="serverLabel">Server label</label><input id="serverLabel">';
             }
             document.body.append(section);
+            section.dispatchEvent(new CustomEvent('viewshow', { bubbles: true }));
         };
         mountPage();
         window.addEventListener('hashchange', () => setTimeout(mountPage, 150));
-    }, {admin, pluginError, holdFields, pluginPages, markup, script: loadThroughInjector ? readFileSync(source, 'utf8') : ''});
+        // Jellyfin's router navigates with pushState, which fires no hashchange.
+        window.routerNavigate = hash => { history.pushState(null, '', hash); setTimeout(mountPage, 150); };
+    }, {admin, pluginError, holdFields, pluginPages, markup, failPage, script: loadThroughInjector ? readFileSync(source, 'utf8') : ''});
     const entrypoint = loadThroughInjector ? resolve('plugin/load-settings-search.js') : source;
     await page.addScriptTag({path: entrypoint});
-    return { page, trigger: page.getByRole('button', {name: /Find settings/}), input: page.getByRole('combobox') };
+    return { page, trigger: page.getByRole('button', {name: /Find settings/}), input: page.getByRole('combobox', {name: 'Search settings'}) };
 }
 
 test('keyboard search opens dashboard pages and Escape closes the palette', async t => {
@@ -97,7 +119,7 @@ test('keyboard search opens dashboard pages and Escape closes the palette', asyn
     await page.waitForURL('**#/dashboard/playback/transcoding');
     await trigger.click();
     await input.fill('xxxxx');
-    await page.getByText('No matching settings.').waitFor();
+    await page.getByText(/No settings match “xxxxx”/).waitFor();
     await input.press('Escape');
     await input.waitFor({state: 'hidden'});
 });
@@ -157,4 +179,76 @@ test('dashboard search works when the plugin catalog is unavailable', async t =>
     await page.getByText('Plugin settings are temporarily unavailable.').waitFor();
     await input.fill('API Keys');
     await page.getByRole('option', {name: 'API Keys Dashboard'}).waitFor();
+});
+
+test('typos and partial words still find bundled dashboard fields', async t => {
+    const {page, trigger, input} = await fixture(t);
+    await trigger.click();
+    await input.fill('trancoding');
+    await page.getByRole('option', {name: 'Transcoding Dashboard'}).waitFor();
+    await input.fill('paralel scan');
+    await page.getByRole('option', {name: /Parallel library scan tasks limit.*General/}).waitFor();
+    await input.fill('hw accel');
+    await page.getByRole('option', {name: /Hardware acceleration.*Transcoding/}).first().waitFor();
+    await input.fill('library scan');
+    assert.deepEqual(await page.locator('[role=option][aria-selected=true] mark').allTextContents(), ['library', 'scan']);
+    await input.fill('EnableHardwareEncoding');
+    await page.getByRole('option', {name: /Enable hardware encoding.*Transcoding/i}).waitFor();
+});
+
+test('recently opened results are offered first on an empty search', async t => {
+    const {page, trigger, input} = await fixture(t);
+    await trigger.click();
+    await input.fill('API Keys');
+    await input.press('Enter');
+    await page.waitForURL('**#/dashboard/keys');
+    await trigger.click();
+    const recent = page.getByRole('group', {name: 'Recent'});
+    await recent.getByRole('option', {name: /API Keys/}).waitFor();
+    await page.keyboard.press('Control+k');
+    await input.waitFor({state: 'hidden'});
+});
+
+test('router navigation without hashchange indexes the committed page and closes the palette', async t => {
+    const {page, trigger, input} = await fixture(t);
+    await page.evaluate(() => window.routerNavigate('#/dashboard/playback/transcoding'));
+    await page.locator('[name="HardwareAccelerationType"]').waitFor({state: 'attached'});
+    await trigger.click();
+    await input.fill('HardwareAccelerationType');
+    await page.getByRole('option', {name: /Hardware acceleration.*Transcoding/}).first().click();
+    await page.locator('.MuiFormControl-root.jellyfin-settings-search-target').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('role')), 'combobox');
+    await trigger.click();
+    await page.evaluate(() => window.routerNavigate('#/dashboard/keys'));
+    await input.waitFor({state: 'hidden'});
+});
+
+test('a field that is not rendered explains why instead of failing silently', async t => {
+    const {page, trigger, input} = await fixture(t);
+    await trigger.click();
+    await input.fill('EnableTonemapping');
+    await page.getByRole('option', {name: /tone mapping/i}).first().click();
+    await page.getByText(/isn’t shown on this page right now/).waitFor({timeout: 12000});
+});
+
+test('plugin placeholders become readable labels and failed pages are reported', async t => {
+    const {page, trigger, input} = await fixture(t);
+    await trigger.click();
+    await input.fill('subtitles username');
+    await page.getByRole('option', {name: /^Username.*Open Subtitles/}).waitFor();
+    const failing = await fixture(t, {failPage: true});
+    await failing.trigger.click();
+    await failing.page.getByText(/Settings from 1 plugin page could not be loaded/).waitFor();
+});
+
+test('the loader picks up an administrator who signs in after a regular user', async t => {
+    const {page} = await fixture(t, {admin: false, loadThroughInjector: true});
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.scriptRequests), 0);
+    await page.evaluate(() => {
+        window.currentUser = { Id: 'admin', Policy: { IsAdministrator: true } };
+        window.routerNavigate('#/dashboard');
+    });
+    await page.getByRole('button', {name: /Find settings/}).waitFor();
+    assert.equal(await page.evaluate(() => window.scriptRequests), 1);
 });

@@ -2,10 +2,11 @@
   {
     "guid": "066becde-e417-4290-a769-8731c85974c0",
     "name": "Jellyfin Settings Search",
-    "description": "Search Jellyfin Web settings by page, field label, or property name. Requires JavaScript Injector 4.1 or later.",
-    "overview": "Search Jellyfin Web settings and jump directly to matching controls.",
+    "description": "A Ctrl+K command palette for the Jellyfin admin dashboard. Search dashboard and plugin settings by name, label or property, with typo tolerance, and jump straight to the highlighted control. Requires JavaScript Injector 4.1 or later.",
+    "overview": "Find any admin setting with Ctrl+K and jump straight to it.",
     "owner": "gl0wa",
     "category": "General",
+    "imageUrl": "https://raw.githubusercontent.com/gl0wa/jellyfin-settings-search/main/images/icon.png",
     "versions": [
       {
         "version": "0.2.0.0",

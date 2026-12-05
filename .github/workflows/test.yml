@@ -2,6 +2,7 @@ name: Test
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -37,3 +38,23 @@ jobs:
       - run: dotnet build plugin/Jellyfin.Plugin.SettingsSearch.csproj --no-restore -c Release
       - run: python3 scripts/package-plugin.py dist/Jellyfin.Plugin.SettingsSearch.zip
       - run: unzip -t dist/Jellyfin.Plugin.SettingsSearch.zip
+
+  catalogs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Check out the pinned upstream sources
+        run: |
+          web=$(jq -r .jellyfinWeb catalogs.json)
+          enhanced=$(jq -r .jellyfinEnhanced catalogs.json)
+          git clone --quiet --depth 1 --branch "$web" --filter=blob:none --sparse https://github.com/jellyfin/jellyfin-web.git "$RUNNER_TEMP/web"
+          git -C "$RUNNER_TEMP/web" sparse-checkout set --no-cone /src/apps/dashboard/ /src/strings/en-us.json
+          git clone --quiet --depth 1 --branch "$enhanced" --filter=blob:none --sparse https://github.com/n00bcodr/Jellyfin-Enhanced.git "$RUNNER_TEMP/enhanced"
+          git -C "$RUNNER_TEMP/enhanced" sparse-checkout set --no-cone /Jellyfin.Plugin.JellyfinEnhanced/Configuration/
+      - run: node scripts/generate-catalogs.mjs --web "$RUNNER_TEMP/web" --enhanced "$RUNNER_TEMP/enhanced" --check
