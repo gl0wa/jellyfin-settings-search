@@ -15,6 +15,11 @@ jobs:
   ci:
     # The full CI, including end-to-end tests on real Jellyfin servers, must pass on the tagged commit.
     uses: ./.github/workflows/ci.yml
+    # A called workflow may not request more than its caller grants. CI's weekly failure report needs
+    # issues: write (it only runs on schedule, never from here), so grant it or the run fails to start.
+    permissions:
+      contents: read
+      issues: write
 
   release:
     needs: ci
