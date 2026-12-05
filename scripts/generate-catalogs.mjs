@@ -38,7 +38,7 @@ function attribute(source, start, end, name) {
         if (char === '{') depth++;
         else if (char === '}') depth--;
         else if (depth === 0 && /\s/.test(char) && source.startsWith(`${name}=`, index + 1)) {
-            let at = index + name.length + 2;
+            const at = index + name.length + 2;
             if (source[at] === '{') {
                 let inner = 0;
                 let close = at;
@@ -58,6 +58,23 @@ function attribute(source, start, end, name) {
         }
     }
     return {};
+}
+
+function dashboardPageIds(web) {
+    const routes = readFileSync(join(web, 'src/apps/dashboard/routes/_asyncRoutes.ts'), 'utf8');
+    const ids = [];
+    for (const [, path, page = path] of routes.matchAll(/\{\s*path:\s*'([^']*)'(?:,\s*page:\s*'([^']*)')?/g)) {
+        if (path.includes(':')) continue;
+        const base = join(web, 'src/apps/dashboard/routes', page || 'index');
+        const file = [`${base}.tsx`, join(base, 'index.tsx')].find(existsSync);
+        if (!file) continue;
+        const source = readFileSync(file, 'utf8');
+        const start = source.indexOf('<Page');
+        if (start === -1) continue;
+        const id = attribute(source, start, tagEnd(source, start), 'id').text;
+        if (id) ids.push([path, id]);
+    }
+    return ids;
 }
 
 function dashboardFields(web) {
@@ -146,7 +163,7 @@ const target = join(root, 'settings-search.js');
 const original = readFileSync(target, 'utf8');
 let script = original;
 function replace(name, rows) {
-    const start = `const ${name} = [`;
+    const start = script.includes(`const ${name} = new Map([`) ? `const ${name} = new Map([` : `const ${name} = [`;
     const from = script.indexOf(start);
     const to = script.indexOf('\n    ]', from);
     if (from === -1 || to === -1) throw Error(`settings-search.js: cannot find ${start}`);
@@ -165,6 +182,7 @@ const enhancedRows = enhancedFields(enhanced);
 if (dashboard.length < 50 || enhancedRows.length < 100) {
     throw Error(`Suspiciously small catalogs (${dashboard.length} dashboard, ${enhancedRows.length} Enhanced); upstream markup probably changed.`);
 }
+replace('dashboardPageIds', dashboardPageIds(web));
 replace('dashboardFields', dashboard);
 replace('enhancedFields', enhancedRows);
 script = script.replace(/const enhancedCatalogVersion = '[^']*';/, `const enhancedCatalogVersion = '${pins.jellyfinEnhanced}';`);

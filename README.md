@@ -83,10 +83,11 @@ The palette runs entirely in your browser. It reads Jellyfin's plugin page list,
 ```sh
 npm ci
 npx playwright install --with-deps --only-shell chromium
-npm test
+npm run lint
+npm test                      # browser tests against a fixture of Jellyfin Web
 ```
 
-The browser tests drive the palette against a local fixture of Jellyfin Web's APIs and markup. Build the server plugin with the .NET SDK pinned in `global.json`:
+Build and package the server plugin with the .NET SDK pinned in `global.json`:
 
 ```sh
 dotnet restore plugin/Jellyfin.Plugin.SettingsSearch.csproj --locked-mode
@@ -94,13 +95,30 @@ dotnet build plugin/Jellyfin.Plugin.SettingsSearch.csproj --no-restore -c Releas
 python3 scripts/package-plugin.py dist/Jellyfin.Plugin.SettingsSearch.zip
 ```
 
-**Catalogs.** `catalogs.json` pins the Jellyfin Web and Jellyfin Enhanced versions the bundled field catalogs come from. CI fails when `settings-search.js` doesn't match them. To update, change the pins, check out both repositories at those tags, and run:
+End-to-end tests start a disposable Jellyfin container. The script installs JavaScript Injector, Jellyfin Enhanced and Open Subtitles, adds your build, and drives Jellyfin Web in Chromium:
 
 ```sh
-node scripts/generate-catalogs.mjs --web ../jellyfin-web --enhanced ../Jellyfin-Enhanced
+npm run test:e2e -- jellyfin/jellyfin:latest plugin/bin/Release/net10.0/Jellyfin.Plugin.SettingsSearch.dll
 ```
 
-**Releasing.** Update the version in `plugin/Jellyfin.Plugin.SettingsSearch.csproj` and `package.json`, add a section to `CHANGELOG.md`, and push a `vX.Y.Z` tag. The release workflow builds from the tag, publishes the ZIP, the inline script and checksums, and adds the version to `manifest.json`.
+### Automated checks
+
+| When | What runs |
+| --- | --- |
+| Every pull request and push to `main` | ESLint, actionlint, browser tests, a locked and deterministic plugin build, the catalog drift check, end-to-end tests on Jellyfin 12.0 (oldest supported) and the latest release, and CodeQL for JavaScript and C# |
+| Every Monday | The same CI against the newest Jellyfin, Injector and Enhanced. A failure opens an issue. |
+| Every Monday | The upstream check regenerates the field catalogs from the newest Jellyfin Web and Jellyfin Enhanced releases and opens a pull request when they change |
+| Weekly | Dependabot updates GitHub Actions, npm packages, NuGet packages and the .NET SDK. Updates merge automatically once CI passes, because none of them ship to Jellyfin. `Jellyfin.Controller` is pinned on purpose, since it sets the oldest supported Jellyfin release. |
+| On a `vX.Y.Z` tag | The full CI runs, then the tested binary is published and the version is added to `manifest.json` |
+
+**Catalogs.** `catalogs.json` pins the Jellyfin Web and Jellyfin Enhanced versions the bundled catalogs are generated from. To regenerate them by hand:
+
+```sh
+scripts/checkout-upstream.sh /tmp/upstream
+node scripts/generate-catalogs.mjs --web /tmp/upstream/web --enhanced /tmp/upstream/enhanced
+```
+
+**Releasing.** Update the version in `plugin/Jellyfin.Plugin.SettingsSearch.csproj` and `package.json`, add a `CHANGELOG.md` section, merge to `main`, and push a `vX.Y.Z` tag on that commit.
 
 ## How this was built
 

@@ -4,12 +4,18 @@
     if (window.jellyfinSettingsSearchLoader) return;
     window.jellyfinSettingsSearchLoader = true;
     let loading = false;
+    let again = false;
     let unavailable = false;
 
     async function load() {
+        if (loading) {
+            // A sign-in can happen while the previous user's check is pending; check again afterwards.
+            again = true;
+            return;
+        }
         const client = window.ApiClient;
         const userId = client?.getCurrentUserId?.();
-        if (loading || unavailable || !userId || document.getElementById('jellyfin-settings-search')) return;
+        if (unavailable || !userId || document.getElementById('jellyfin-settings-search')) return;
         loading = true;
         try {
             const user = await client.getCurrentUser();
@@ -32,6 +38,10 @@
             else console.warn('Settings Search could not load.', error);
         } finally {
             loading = false;
+            if (again) {
+                again = false;
+                load();
+            }
         }
     }
 

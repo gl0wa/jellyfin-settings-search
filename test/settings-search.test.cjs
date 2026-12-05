@@ -45,7 +45,7 @@ async function fixture(t, { admin = true, pluginError = false, holdFields = fals
                 window.pluginRequests++;
                 if (pluginError) throw Error('unavailable');
                 if (url === '/base/web/ConfigurationPages') return pluginPages;
-                if (url === '/base/Plugins') return [{ Name: 'Jellyfin Enhanced', Version: '12.18.0.0' }];
+                if (url === '/base/Plugins') return [{ Name: 'Jellyfin Enhanced', Version: '12.18.0.0', Status: 'Active' }];
                 throw Error(`unexpected JSON request ${url}`);
             },
             ajax: async ({ type, url, dataType }) => {
@@ -77,7 +77,10 @@ async function fixture(t, { admin = true, pluginError = false, holdFields = fals
             document.querySelector('[data-role="page"]')?.remove();
             const section = document.createElement('section');
             section.dataset.role = 'page';
-            section.id = `page-${location.hash}`;
+            // Real Jellyfin page ids (see dashboardPageIds); plugin pages carry pluginConfigurationPage.
+            section.id = { '#/dashboard': 'dashboardPage', '#/dashboard/playback/transcoding': 'encodingSettingsPage',
+                '#/dashboard/keys': 'apiKeysPage' }[location.hash] || 'pluginPage';
+            if (location.hash.startsWith('#/configurationpage')) section.classList.add('pluginConfigurationPage');
             if (location.hash.includes('Jellyfin%20Enhanced')) {
                 section.id = 'JellyfinEnhancedPage';
                 section.innerHTML = `<button class="jellyfin-tab-button" data-tab="playback">Playback</button><div id="playback" class="jellyfin-tab-content" hidden>${toggle}</div>`;
@@ -221,6 +224,15 @@ test('router navigation without hashchange indexes the committed page and closes
     await trigger.click();
     await page.evaluate(() => window.routerNavigate('#/dashboard/keys'));
     await input.waitFor({state: 'hidden'});
+});
+
+test('before the first viewshow, an outgoing view is not indexed under the new route', async t => {
+    const {page, trigger, input} = await fixture(t);
+    // The URL already names Transcoding, but the dashboard view is still on screen.
+    await page.evaluate(() => history.pushState(null, '', '#/dashboard/playback/transcoding'));
+    await trigger.click();
+    await input.fill('Server label');
+    await page.getByText(/No settings match/).waitFor();
 });
 
 test('a field that is not rendered explains why instead of failing silently', async t => {

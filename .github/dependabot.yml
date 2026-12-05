@@ -1,10 +1,29 @@
+# Every dependency here is used only to build or test the plugin; nothing ships to Jellyfin at runtime.
+# Passing updates are merged by .github/workflows/dependabot-merge.yml once CI is green.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
+    groups:
+      npm:
+        patterns: ['*']
+  - package-ecosystem: nuget
+    directory: /plugin
+    schedule:
+      interval: weekly
+    ignore:
+      # The Jellyfin.Controller version sets the oldest supported Jellyfin release; raise it deliberately.
+      - dependency-name: Jellyfin.Controller
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: weekly
