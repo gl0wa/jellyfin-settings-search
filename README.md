@@ -4,17 +4,26 @@ Find settings in Jellyfin Web by page title, field label, or property name. Clic
 
 Try `hardware acceleration`, `subtitles`, or `LongPress2xEnabled`. Field results open the page and highlight the control when it is available. For the long-press setting, **Jellyfin Enhanced · Personal** opens your toggle, and **Jellyfin Enhanced** opens the admin default under Playback.
 
-## Install
+## Install from the Jellyfin Plugin Catalog
 
-This script targets **Jellyfin Web 12.4** and was developed with **JavaScript Injector 4.1**. The Jellyfin Enhanced integration targets **Enhanced 12.18** and is optional. The palette uses the current Jellyfin admin session. It runs in a web browser and requires one with native dialog support.
+The server plugin targets **Jellyfin 12.4** and requires **JavaScript Injector 4.1 or later**. The Jellyfin Enhanced integration is optional and targets Enhanced 12.18. The palette is for administrators using Jellyfin Web in a browser with native dialog support.
 
 1. Install [JavaScript Injector](https://github.com/n00bcodr/Jellyfin-JavaScript-Injector#-installation).
-2. Download `settings-search.js` from the [latest release](https://github.com/gl0wa/jellyfin-settings-search/releases/latest).
-3. In **Dashboard → Plugins → JavaScript Injector**, choose **Add Script** and paste the downloaded file into the JavaScript code editor.
-4. Name it **Jellyfin Settings Search**. Enable **Enabled** and **Requires authentication**, leave **Script URL** empty, and save.
-5. Reload Jellyfin Web as an administrator. The script takes effect without a server restart.
+2. In **Dashboard → Plugins → Repositories**, add a repository called **Jellyfin Settings Search** with this URL.
 
-To update or roll back, replace the inline code with the script from the release you want. To remove it, disable or delete the script in JavaScript Injector and reload open Jellyfin Web tabs.
+   ```text
+   https://raw.githubusercontent.com/gl0wa/jellyfin-settings-search/main/manifest.json
+   ```
+
+3. Open **Catalog** and install **Jellyfin Settings Search**.
+4. If you previously added **Jellyfin Settings Search** as a custom script in JavaScript Injector, disable that custom entry so the catalog version can take over.
+5. Restart Jellyfin once, then reload Jellyfin Web as an administrator.
+
+Manage updates and uninstall from **Dashboard → Plugins**. The plugin registers its browser script with JavaScript Injector automatically.
+
+### Install as an inline script
+
+The [latest release](https://github.com/gl0wa/jellyfin-settings-search/releases/latest) also includes `settings-search.js` for manual installation. In **Dashboard → Plugins → JavaScript Injector**, add or edit a custom script called **Jellyfin Settings Search** and paste the downloaded code. Enable **Enabled** and **Requires authentication**, leave **Script URL** empty, and save. Reload Jellyfin Web. Updating or removing the inline script takes effect on browser reload.
 
 ## Search coverage
 
@@ -30,6 +39,14 @@ Search uses Jellyfin's configuration-page endpoints and reads labels and field i
 npm ci
 npx playwright install --with-deps --only-shell chromium
 npm test
+```
+
+Build the server plugin with the .NET SDK in `global.json`.
+
+```sh
+dotnet restore plugin/Jellyfin.Plugin.SettingsSearch.csproj --locked-mode
+dotnet build plugin/Jellyfin.Plugin.SettingsSearch.csproj --no-restore -c Release
+python3 scripts/package-plugin.py dist/Jellyfin.Plugin.SettingsSearch.zip
 ```
 
 The browser suite uses a local fixture for Jellyfin's Web APIs and the Enhanced controls. Changes to live Jellyfin versions or plugins should also be checked in a fresh browser session.
