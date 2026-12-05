@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#10161f"/>
+      <stop offset="1" stop-color="#1b1430"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#aa5cc3"/>
+      <stop offset="1" stop-color="#00a4dc"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <!-- palette -->
+  <rect x="300" y="190" width="1000" height="420" rx="36" fill="#18212b" stroke="#3a4b5a" stroke-width="4"/>
+  <rect x="340" y="230" width="920" height="96" rx="20" fill="#0e151c" stroke="url(#accent)" stroke-width="6"/>
+  <circle cx="404" cy="274" r="24" fill="none" stroke="#e8eef3" stroke-width="9"/>
+  <line x1="422" y1="292" x2="444" y2="314" stroke="#e8eef3" stroke-width="10" stroke-linecap="round"/>
+  <text x="474" y="292" font-family="DejaVu Sans, Arial, sans-serif" font-size="46" fill="#e8eef3">transcoding</text>
+  <rect x="1104" y="248" width="128" height="60" rx="12" fill="#26323d" stroke="#536a7b" stroke-width="3"/>
+  <text x="1168" y="291" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="34" font-weight="bold" fill="#e8eef3">⌘K</text>
+  <rect x="340" y="352" width="920" height="72" rx="14" fill="#2b4659"/>
+  <text x="372" y="400" font-family="DejaVu Sans, Arial, sans-serif" font-size="36" fill="#ffffff">Transcoding</text>
+  <text x="1230" y="400" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" fill="#bacbd8">Dashboard</text>
+  <text x="372" y="472" font-family="DejaVu Sans, Arial, sans-serif" font-size="36" fill="#c9d6e0">Hardware acceleration</text>
+  <text x="1230" y="472" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" fill="#8fa3b3">Transcoding</text>
+  <text x="372" y="544" font-family="DejaVu Sans, Arial, sans-serif" font-size="36" fill="#c9d6e0">Tone mapping</text>
+  <text x="1230" y="544" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" fill="#8fa3b3">Transcoding</text>
+  <text x="800" y="760" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="92" font-weight="bold" fill="#ffffff">Settings Search</text>
+</svg>

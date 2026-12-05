@@ -36,7 +36,9 @@ public sealed class InjectorRegistration(IPluginManager plugins, ILogger<Injecto
 
         try
         {
-            var register = FindInjectorInterface()?.GetMethod("RegisterScript");
+            var register = FindInjectorInterface()?.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .SingleOrDefault(method => method.Name == "RegisterScript" && method.ReturnType == typeof(bool) &&
+                    method.GetParameters() is [{ ParameterType.Name: "JObject" }]);
             if (register is null)
             {
                 logger.LogWarning("Settings Search requires JavaScript Injector 4.1 or later. Install it and restart Jellyfin.");
@@ -58,10 +60,14 @@ public sealed class InjectorRegistration(IPluginManager plugins, ILogger<Injecto
             });
 
             // Use Injector's JObject type from its own assembly load context.
-            var parse = register.GetParameters()[0].ParameterType.GetMethod("Parse", [typeof(string)]);
+            var parse = register.GetParameters()[0].ParameterType.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(string)]);
             if (parse?.Invoke(null, [json]) is not { } payload || register.Invoke(null, [payload]) is not true)
             {
-                logger.LogWarning("JavaScript Injector could not register Settings Search.");
+                logger.LogWarning("JavaScript Injector rejected the Settings Search script registration.");
+            }
+            else
+            {
+                logger.LogInformation("Registered Settings Search with JavaScript Injector.");
             }
         }
         catch (Exception exception)
@@ -78,7 +84,15 @@ public sealed class InjectorRegistration(IPluginManager plugins, ILogger<Injecto
     {
         try
         {
-            FindInjectorInterface()?.GetMethod("UnregisterScript")?.Invoke(null, [ScriptId]);
+            var unregister = FindInjectorInterface()?.GetMethod("UnregisterScript", BindingFlags.Public | BindingFlags.Static, [typeof(string)]);
+            if (unregister is null)
+            {
+                logger.LogWarning("JavaScript Injector was not found; remove the Settings Search entry from it manually if it remains.");
+            }
+            else if (unregister.Invoke(null, [ScriptId]) is not true)
+            {
+                logger.LogWarning("JavaScript Injector did not remove the Settings Search script.");
+            }
         }
         catch (Exception exception)
         {

@@ -1,0 +1,48 @@
+name: Bug report
+description: Something doesn't work as described.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you searched for, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: jellyfin
+    attributes:
+      label: Jellyfin server version
+      placeholder: "12.4.0"
+    validations:
+      required: true
+  - type: input
+    id: plugin
+    attributes:
+      label: Settings Search version
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: input
+    id: injector
+    attributes:
+      label: JavaScript Injector version
+      placeholder: "4.1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and operating system
+      placeholder: "Firefox 150 on Windows 11"
+  - type: textarea
+    id: plugins
+    attributes:
+      label: Other relevant plugins and versions
+      description: For example Jellyfin Enhanced, if the setting belongs to a plugin.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Browser console or server log lines
+      description: Lines that mention Settings Search, if any.
+      render: text
