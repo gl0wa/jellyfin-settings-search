@@ -14,7 +14,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const option = name => { const index = args.indexOf(name); return index === -1 ? undefined : args[index + 1]; };
 const pins = JSON.parse(readFileSync(join(root, 'catalogs.json'), 'utf8'));
-const clean = text => text.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+// Labels are plain text: drop markup, then any angle bracket a malformed tag left behind.
+const clean = text => text.replace(/<[^>]*>/g, ' ').replace(/[<>]/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
 // ---- Jellyfin Web dashboard (React pages built with MUI) ----
 
