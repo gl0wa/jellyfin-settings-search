@@ -11,6 +11,9 @@ const screenshots = process.env.E2E_SCREENSHOTS;
 let browser;
 let adminState;
 
+// Signing in is a same-document hash change; waiting for a page `load` event is timing dependent.
+const atHome = page => page.waitForFunction(() => location.hash.startsWith('#/home'), null, { timeout: 30000 });
+
 async function signIn(page, name, password) {
     await page.goto(`${base}/web/#/login`);
     const manual = page.locator('#txtManualName');
@@ -19,7 +22,7 @@ async function signIn(page, name, password) {
     await manual.fill(name);
     await page.locator('#txtManualPassword').fill(password);
     await page.locator('#txtManualPassword').press('Enter');
-    await page.waitForURL(/#\/home/, { timeout: 30000 });
+    await atHome(page);
 }
 
 before(async () => {
@@ -163,7 +166,7 @@ test('regular users get nothing, and an admin signing in later in the same tab g
     await manual.fill('admin');
     await page.locator('#txtManualPassword').fill(adminPassword);
     await page.locator('#txtManualPassword').press('Enter');
-    await page.waitForURL(/#\/home/);
+    await atHome(page);
     await page.evaluate(() => { location.hash = '#/dashboard'; });
     await page.locator('#jellyfin-settings-search-trigger').waitFor({ timeout: 30000 });
 });
