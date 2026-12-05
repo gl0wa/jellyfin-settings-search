@@ -102,6 +102,10 @@ node scripts/generate-catalogs.mjs --web ../jellyfin-web --enhanced ../Jellyfin-
 
 **Releasing.** Update the version in `plugin/Jellyfin.Plugin.SettingsSearch.csproj` and `package.json`, add a section to `CHANGELOG.md`, and push a `vX.Y.Z` tag. The release workflow builds from the tag, publishes the ZIP, the inline script and checksums, and adds the version to `manifest.json`.
 
+## How this was built
+
+This plugin was written with AI coding assistants (Claude, Codex and Muse Spark), which also reviewed it independently. Every release is tested by its browser test suite and checked by hand on clean Jellyfin 12.0 and 12.4 servers.
+
 ## License
 
 [GNU GPL version 3](LICENSE). The bundled field catalogs are derived from Jellyfin Web (GPL-2.0-or-later) and Jellyfin Enhanced (GPL-3.0); see [NOTICE.md](NOTICE.md). This project is not affiliated with the Jellyfin project.
