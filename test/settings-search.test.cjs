@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { after, before, test } = require('node:test');
+const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { chromium } = require('playwright');
 
@@ -17,7 +18,7 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
-async function fixture(t, { admin = true, pluginError = false, holdFields = false } = {}) {
+async function fixture(t, { admin = true, pluginError = false, holdFields = false, loadThroughInjector = false } = {}) {
     const page = await browser.newPage();
     page.setDefaultTimeout(4000);
     t.after(() => page.close());
@@ -26,7 +27,7 @@ async function fixture(t, { admin = true, pluginError = false, holdFields = fals
     t.after(() => assert.deepEqual(errors, []));
     await page.route(`${origin}/web/index.html`, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }));
     await page.goto(`${origin}/web/index.html#/dashboard`);
-    await page.evaluate(({admin, pluginError, holdFields, pluginPages, markup}) => {
+    await page.evaluate(({admin, pluginError, holdFields, pluginPages, markup, script}) => {
         let fieldsReady = Promise.resolve();
         if (holdFields) fieldsReady = new Promise(resolve => { window.releaseFields = resolve; });
         window.pluginRequests = 0;
@@ -34,6 +35,10 @@ async function fixture(t, { admin = true, pluginError = false, holdFields = fals
             getCurrentUserId: () => 'user',
             getCurrentUser: async () => ({ Id: 'user', Policy: { IsAdministrator: admin } }),
             getUrl: (path, params) => `/base/${path}${params ? '?' + new URLSearchParams(params) : ''}`,
+            ajax: async ({ type, url, dataType }) => {
+                if (type !== 'GET' || url !== '/base/SettingsSearch/script.js' || dataType !== 'text') throw Error('unexpected script request');
+                return script;
+            },
             get: async path => {
                 window.pluginRequests++;
                 if (pluginError) throw Error('unavailable');
@@ -76,13 +81,14 @@ async function fixture(t, { admin = true, pluginError = false, holdFields = fals
         };
         mountPage();
         window.addEventListener('hashchange', () => setTimeout(mountPage, 150));
-    }, {admin, pluginError, holdFields, pluginPages, markup});
-    await page.addScriptTag({path: source});
+    }, {admin, pluginError, holdFields, pluginPages, markup, script: loadThroughInjector ? readFileSync(source, 'utf8') : ''});
+    const entrypoint = loadThroughInjector ? resolve('plugin/load-settings-search.js') : source;
+    await page.addScriptTag({path: entrypoint});
     return { page, trigger: page.getByRole('button', {name: /Find settings/}), input: page.getByRole('combobox') };
 }
 
 test('keyboard search opens dashboard pages and Escape closes the palette', async t => {
-    const {page, trigger, input} = await fixture(t);
+    const {page, trigger, input} = await fixture(t, {loadThroughInjector: true});
     await trigger.waitFor();
     await page.keyboard.press('Control+k');
     await input.fill('hardware acceleration');
