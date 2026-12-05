@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '24'
+          node-version-file: .node-version
       - name: Pin the newest stable Jellyfin Web and Jellyfin Enhanced releases
         run: |
           web=$(gh api repos/jellyfin/jellyfin-web/releases/latest --jq .tag_name)
