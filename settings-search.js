@@ -1,3 +1,7 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Enhanced field catalog adapted from Jellyfin Enhanced by n00bcodr and contributors.
+ * See NOTICE.md and LICENSE in the source repository.
+ */
 (() => {
     'use strict';
 
@@ -355,9 +359,11 @@
         return [...root.querySelectorAll(fieldSelector)].flatMap(control => {
             const field = control.id && !/^(?:[:«]|_r_)/.test(control.id) ? control.id : control.name;
             if (!field || seen.has(field)) return [];
-            const label = control.labels?.[0]?.cloneNode(true);
+            // Detached plugin markup does not associate explicit `for` labels in every browser.
+            const linkedLabel = control.id && root.querySelector(`label[for="${CSS.escape(control.id)}"]`);
+            const label = (control.labels?.[0] || linkedLabel || control.closest('label'))?.cloneNode(true);
             label?.querySelectorAll('[aria-hidden=true], .jea-badge, .jea-analytics').forEach(element => element.remove());
-            const title = (control.getAttribute('aria-label') || label?.textContent || '').replace(/\s+/g, ' ').trim();
+            const title = (control.getAttribute('aria-label') || label?.textContent || control.getAttribute('label') || '').replace(/\s+/g, ' ').trim();
             if (!title || /[${}]/.test(title)) return [];
             seen.add(field);
             const tab = control.closest('.jellyfin-tab-content')?.id;
@@ -479,6 +485,7 @@
     let entries = dashboard;
     let options = [];
     let selected = -1;
+    let displayedEntries = [];
     let pluginStatus = '';
     let opening = 0;
     let openedOn = '';
@@ -601,10 +608,14 @@
         if (scroll) option.scrollIntoView({ block: 'nearest' });
     }
 
-    function render() {
-        const previous = list.scrollTop;
+    function render(preserveSelection = false) {
+        const active = preserveSelection ? displayedEntries[selected] : undefined;
+        const previousScroll = list.scrollTop;
+        displayedEntries = find(entries, input.value);
+        const activeIndex = active ? displayedEntries.findIndex(entry =>
+            entry.href === active.href && entry.field === active.field && entry.personal === active.personal) : -1;
         selected = -1;
-        options = find(entries, input.value).map((entry, index) => {
+        options = displayedEntries.map((entry, index) => {
             const option = document.createElement('button');
             option.type = 'button';
             option.id = `${id}-option-${index}`;
@@ -625,9 +636,9 @@
             return option;
         });
         list.replaceChildren(...options);
-        list.scrollTop = previous;
-        select(options.length ? 0 : -1);
-        status.textContent = [options.length ? '' : 'No matching settings.', pluginStatus].filter(Boolean).join(' ');
+        list.scrollTop = previousScroll;
+        select(activeIndex === -1 ? (options.length ? 0 : -1) : activeIndex, activeIndex !== -1);
+        status.textContent = pluginStatus || (options.length ? '' : 'No matching settings.');
     }
 
     async function open() {
@@ -658,11 +669,12 @@
             const pages = await cache.pages;
             if (!stillOpen()) return;
             const currentPlugin = pages.find(entry => entry.href === here);
-            if (page && currentPlugin) visited.set(here, readFields(page, here, currentPlugin.title));
+            const livePage = visiblePage();
+            if (livePage && currentPlugin) visited.set(here, readFields(livePage, here, currentPlugin.title));
             const defaults = pages.some(entry => entry.name === enhancedName) ? enhancedFields : [];
             const visitedFields = [...visited.values()].flat();
             entries = [...dashboard, ...pages, ...personal, ...combine([...defaults, ...visitedFields])];
-            render();
+            render(true);
             const fields = await cache.fields;
             if (!stillOpen()) return;
             entries = [...dashboard, ...pages, ...personal, ...combine([...defaults, ...fields, ...visitedFields])];
@@ -671,7 +683,7 @@
             if (!stillOpen()) return;
             pluginStatus = 'Plugin settings are temporarily unavailable.';
         }
-        render();
+        render(true);
     }
 
     input.addEventListener('input', () => {

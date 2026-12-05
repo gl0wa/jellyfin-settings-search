@@ -1,23 +1,39 @@
 # Jellyfin Settings Search
 
-Find an admin setting in Jellyfin Web 12.4. Press **Ctrl+K** or **⌘K**, or click **Find settings** in the Dashboard. Type a page name or a keyword such as `hardware acceleration`, `subtitles`, or `intro`. Use the arrow keys to select a result, Enter to open it, and Escape to close the search.
+Find settings in Jellyfin Web by page title, field label, or property name. Click **Find settings** in the Dashboard or press **Ctrl+K** or **⌘K**. Type a search, use the arrow keys to select a result, and press Enter to open it. Escape closes the search.
 
-Search by page title, field label, or property name. Selecting a field opens its page, scrolls to the control, and highlights it. Try `long press`, `speed`, or `LongPress2xEnabled` for two Jellyfin Enhanced results:
+Try `hardware acceleration`, `subtitles`, or `LongPress2xEnabled`. Field results open the page and highlight the control when it is available. For the long-press setting, **Jellyfin Enhanced · Personal** opens your toggle, and **Jellyfin Enhanced** opens the admin default under Playback.
 
-- **Personal** opens the current user's toggle in the Enhanced panel.
-- **Jellyfin Enhanced** opens the admin default under Playback. Enhanced manages how this default applies to users.
+## Install
 
-The index reads labeled controls from installed plugins' configuration markup and any dashboard or plugin page where you open the search. It includes a field list from the Jellyfin Enhanced 12.18 admin schema so its generated controls are searchable before visiting the plugin. Fields that other plugins create only after loading become searchable after opening the palette on those pages. A result can still open its page when a control is hidden by a prerequisite setting.
+This script targets **Jellyfin Web 12.4** and was developed with **JavaScript Injector 4.1**. The Jellyfin Enhanced integration targets **Enhanced 12.18** and is optional. The palette uses the current Jellyfin admin session. It runs in a web browser and requires one with native dialog support.
 
-The palette runs in Jellyfin Web and checks the signed-in user's Jellyfin admin policy. The bundled labels and keywords are in English.
+1. Install [JavaScript Injector](https://github.com/n00bcodr/Jellyfin-JavaScript-Injector#-installation).
+2. Download `settings-search.js` from the [latest release](https://github.com/gl0wa/jellyfin-settings-search/releases/latest).
+3. In **Dashboard → Plugins → JavaScript Injector**, choose **Add Script** and paste the downloaded file into the JavaScript code editor.
+4. Name it **Jellyfin Settings Search**. Enable **Enabled** and **Requires authentication**, leave **Script URL** empty, and save.
+5. Reload Jellyfin Web as an administrator. The script takes effect without a server restart.
 
-## Install or update
+To update or roll back, replace the inline code with the script from the release you want. To remove it, disable or delete the script in JavaScript Injector and reload open Jellyfin Web tabs.
 
-1. Open **Dashboard → Plugins → JavaScript Injector**.
-2. Add or edit the custom script named **Jellyfin Settings Search** and paste the contents of `settings-search.js` into the inline editor.
-3. Enable **Enabled** and **Requires authentication**, leave **Script URL** empty, and save.
-4. Reload Jellyfin Web. No server restart is needed.
+## Search coverage
 
-To remove it, disable or delete the custom script in JavaScript Injector and reload open Jellyfin Web tabs.
+- Dashboard page names and keywords work immediately. Opening the palette on a dashboard page adds that page's rendered fields to the in-memory index.
+- Plugin page names and labeled controls found in their configuration markup are indexed automatically. Controls rendered dynamically by a plugin can be indexed by opening the palette on its page.
+- The bundled, English-language Jellyfin Enhanced catalog makes fields searchable before visiting the plugin. If the destination control is gated by a prerequisite setting, the result opens its page.
 
-This setup uses the existing [JavaScript Injector](https://github.com/n00bcodr/Jellyfin-JavaScript-Injector) plugin. The private GitHub repository is the source of the script, and Jellyfin serves the saved inline copy.
+Search uses Jellyfin's configuration-page endpoints and reads labels and field identifiers. Search queries stay in the browser. The script sends no analytics and does not change settings when you open a search result.
+
+## Development
+
+```sh
+npm ci
+npx playwright install --with-deps --only-shell chromium
+npm test
+```
+
+The browser suite uses a local fixture for Jellyfin's Web APIs and the Enhanced controls. Changes to live Jellyfin versions or plugins should also be checked in a fresh browser session.
+
+## License
+
+[GNU GPL version 3](LICENSE). See [third-party attribution](NOTICE.md) for the Jellyfin Enhanced field catalog.
