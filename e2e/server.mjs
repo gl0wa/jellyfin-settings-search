@@ -3,6 +3,7 @@
 //
 //   node e2e/server.mjs setup  <url> <config-dir>   wizard, users, plugin repositories, dependency installs
 //   node e2e/server.mjs verify <url>                waits until every required plugin is Active
+//   node e2e/server.mjs restart <url>               restarts Jellyfin in-process, as the dashboard does
 //
 // Passwords come from E2E_ADMIN_PASSWORD and E2E_USER_PASSWORD. Only use this on a disposable server.
 import { existsSync, readdirSync } from 'node:fs';
@@ -11,8 +12,8 @@ import { join } from 'node:path';
 const [command, base, configDir] = process.argv.slice(2);
 const adminPassword = process.env.E2E_ADMIN_PASSWORD;
 const userPassword = process.env.E2E_USER_PASSWORD;
-if (!['setup', 'verify'].includes(command) || !base || !adminPassword || !userPassword) {
-    console.error('usage: E2E_ADMIN_PASSWORD=… E2E_USER_PASSWORD=… node e2e/server.mjs setup|verify <url> [config-dir]');
+if (!['setup', 'verify', 'restart'].includes(command) || !base || !adminPassword || !userPassword) {
+    console.error('usage: E2E_ADMIN_PASSWORD=… E2E_USER_PASSWORD=… node e2e/server.mjs setup|verify|restart <url> [config-dir]');
     process.exit(2);
 }
 
@@ -76,6 +77,9 @@ if (command === 'setup') {
     await waitFor('plugin downloads', () => existsSync(plugins) &&
         dependencies.every(name => readdirSync(plugins).some(entry => entry.startsWith(`${name}_`))));
     console.log('Dependencies downloaded. Copy the Settings Search build into plugins/ and restart Jellyfin.');
+} else if (command === 'restart') {
+    await request('/System/Restart', { method: 'POST', token: await signIn() });
+    console.log('Restarting Jellyfin in-process.');
 } else {
     const token = await waitFor('Jellyfin after restart', signIn);
     const active = await waitFor('required plugins', async () => {
