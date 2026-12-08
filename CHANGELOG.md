@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Register with JavaScript Injector after Jellyfin is restarted from the dashboard. A dashboard restart that also updated Injector (for example to 4.2) left Settings Search unregistered, so an upgraded palette wasn't served until the next full server restart.
+
 ## 0.3.0
 
 - Search about 120 Jellyfin dashboard settings before visiting their pages. The catalog is generated from Jellyfin Web 12.4.

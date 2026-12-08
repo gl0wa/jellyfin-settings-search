@@ -43,4 +43,19 @@ docker exec "$name" mkdir -p "$plugin_dir"
 docker cp "$dll" "$name:$plugin_dir/"
 docker restart "$name" >/dev/null
 node "$root/e2e/server.mjs" verify "$url"
+
+# A dashboard restart reloads plugins in the same process, next to the previous copies of their
+# assemblies. Settings Search must register with the current Injector again.
+registrations() { docker logs "$name" 2>&1 | grep -c 'Registered Settings Search with JavaScript Injector' || true; }
+[ "$(registrations)" -eq 1 ] || { echo "::error::Settings Search did not register after a cold start"; exit 1; }
+node "$root/e2e/server.mjs" restart "$url"
+for _ in $(seq 60); do
+    [ "$(registrations)" -ge 2 ] && break
+    if docker logs "$name" 2>&1 | grep -q 'Settings Search could not register'; then
+        echo "::error::Settings Search could not register after an in-process restart"; exit 1
+    fi
+    sleep 2
+done
+[ "$(registrations)" -ge 2 ] || { echo "::error::Settings Search did not register after an in-process restart"; exit 1; }
+node "$root/e2e/server.mjs" verify "$url"
 node --test --test-concurrency=1 "$root/e2e/palette.e2e.cjs"

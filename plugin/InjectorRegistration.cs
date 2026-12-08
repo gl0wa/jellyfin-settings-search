@@ -22,9 +22,14 @@ public sealed class InjectorRegistration(IPluginManager plugins, ILogger<Injecto
 {
     private const string InjectorAssembly = "Jellyfin.Plugin.JavaScriptInjector";
     private const string ScriptId = "gl0wa.jellyfin-settings-search";
+    private static readonly Guid InjectorId = Guid.Parse("f5a34f7b-2e8a-4e6a-a722-3a216a81b374");
 
-    private static Type? FindInjectorInterface() => AppDomain.CurrentDomain.GetAssemblies()
-        .FirstOrDefault(assembly => assembly.GetName().Name == InjectorAssembly)?
+    // Restarting from the dashboard reloads plugins in the same process, so older copies of
+    // Injector's assembly stay loaded with a disposed service provider. Use the one Jellyfin
+    // loaded for the current Injector plugin, falling back to the most recently loaded copy.
+    private Type? FindInjectorInterface() => (plugins.Plugins
+            .FirstOrDefault(plugin => plugin.Id == InjectorId && plugin.Instance is not null)?.Instance!.GetType().Assembly
+        ?? AppDomain.CurrentDomain.GetAssemblies().LastOrDefault(assembly => assembly.GetName().Name == InjectorAssembly))?
         .GetType(InjectorAssembly + ".PluginInterface");
 
     public Task StartAsync(CancellationToken cancellationToken)
