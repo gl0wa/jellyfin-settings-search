@@ -1,7 +1,8 @@
 // End-to-end tests against a real Jellyfin server prepared by e2e/server.mjs.
 //   JELLYFIN_URL=http://127.0.0.1:8096 E2E_ADMIN_PASSWORD=… E2E_USER_PASSWORD=… npm run test:e2e
 const assert = require('node:assert/strict');
-const { after, before, test } = require('node:test');
+const fs = require('node:fs');
+const { after, before, test: nodeTest } = require('node:test');
 const { chromium } = require('playwright');
 
 const base = process.env.JELLYFIN_URL || 'http://127.0.0.1:8096';
@@ -10,6 +11,30 @@ const userPassword = process.env.E2E_USER_PASSWORD;
 const screenshots = process.env.E2E_SCREENSHOTS;
 let browser;
 let adminState;
+let currentPage;
+
+// On failure, save a screenshot and the page URL next to the other screenshots
+// (the screenshots-* CI artifact), so the stuck state is visible (#12).
+async function captureFailure(name) {
+    if (!screenshots || !currentPage || currentPage.isClosed()) return;
+    const slug = name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
+    try {
+        fs.mkdirSync(screenshots, { recursive: true });
+        fs.writeFileSync(`${screenshots}/${slug}-failure.txt`, `${currentPage.url()}\n`);
+        await currentPage.screenshot({ path: `${screenshots}/${slug}-failure.png` });
+    } catch { /* diagnostics must not mask the test failure */ }
+}
+
+function test(name, fn) {
+    return nodeTest(name, async t => {
+        try {
+            await fn(t);
+        } catch (error) {
+            await captureFailure(name);
+            throw error;
+        }
+    });
+}
 
 // Signing in is a same-document hash change; waiting for a page `load` event is timing dependent.
 const atHome = page => page.waitForFunction(() => location.hash.startsWith('#/home'), null, { timeout: 30000 });
@@ -39,6 +64,7 @@ async function adminPage(t, hash = '#/dashboard', viewport = { width: 1280, heig
     const context = await browser.newContext({ storageState: adminState, viewport });
     t.after(() => context.close());
     const page = await context.newPage();
+    currentPage = page;
     page.setDefaultTimeout(15000);
     const errors = [];
     page.on('pageerror', error => { if (/settings.search/i.test(error.stack || error.message)) errors.push(error.message); });
@@ -151,6 +177,7 @@ test('regular users get nothing, and an admin signing in later in the same tab g
     const context = await browser.newContext();
     t.after(() => context.close());
     const page = await context.newPage();
+    currentPage = page;
     await signIn(page, 'viewer', userPassword);
     await page.waitForTimeout(2000);
     assert.equal(await page.locator('#jellyfin-settings-search').count(), 0);
@@ -158,15 +185,40 @@ test('regular users get nothing, and an admin signing in later in the same tab g
         headers: { Authorization: `MediaBrowser Token="${ApiClient.accessToken()}"` }
     })).status);
     assert.equal(status, 403);
+    const viewerId = await page.evaluate(() => ApiClient.getCurrentUserId());
+    assert.ok(viewerId);
     await page.evaluate(() => ApiClient.logout());
+    // Let the logout settle before signing back in; the web client otherwise
+    // keeps reconnecting its websocket with the logged-out viewer token (#12).
+    await page.waitForFunction(() => !ApiClient.getCurrentUserId(), null, { timeout: 30000 });
     await page.evaluate(() => { location.hash = '#/login'; });
     const manual = page.locator('#txtManualName');
     await manual.or(page.locator('.btnManual')).first().waitFor();
     if (!await manual.isVisible()) await page.locator('.btnManual').click();
-    await manual.fill('admin');
-    await page.locator('#txtManualPassword').fill(adminPassword);
-    await page.locator('#txtManualPassword').press('Enter');
-    await atHome(page);
-    await page.evaluate(() => { location.hash = '#/dashboard'; });
-    await page.locator('#jellyfin-settings-search-trigger').waitFor({ timeout: 30000 });
+    await manual.waitFor({ state: 'visible' });
+    // The login view re-renders as the logout settles and can clear fields
+    // filled too early (#12); refill until both values stick.
+    const password = page.locator('#txtManualPassword');
+    for (let attempt = 0; attempt < 5; attempt++) {
+        await manual.fill('admin');
+        await password.fill(adminPassword);
+        await page.waitForTimeout(250);
+        if (await manual.inputValue() === 'admin' && await password.inputValue() === adminPassword) break;
+    }
+    await password.press('Enter');
+    // The hash may never reach #/home after a logout/sign-in in the same tab
+    // (#12); wait for the signed-in admin instead.
+    await page.waitForFunction(id => ApiClient.getCurrentUserId() && ApiClient.getCurrentUserId() !== id, viewerId, { timeout: 30000 });
+    // The app's own post-sign-in navigation to #/home can still land after
+    // this and overwrite the dashboard hash, hiding the trigger; retry.
+    const trigger = page.locator('#jellyfin-settings-search-trigger');
+    for (let attempt = 0; ; attempt++) {
+        await page.evaluate(() => { location.hash = '#/dashboard'; });
+        try {
+            await trigger.waitFor({ timeout: 5000 });
+            break;
+        } catch (error) {
+            if (attempt >= 5) throw error;
+        }
+    }
 });
